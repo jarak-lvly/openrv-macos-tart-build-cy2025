@@ -50,6 +50,10 @@ source_openrv_environment
 require_command git
 require_command cmake
 require_command qmake
+require_command flex
+
+assert_equals "$(brew --prefix flex)/bin/flex" "$(command -v flex)" "Flex executable"
+run_logged flex --version
 
 assert_equals "${CMAKE_VERSION}" "$(cmake --version | awk 'NR==1 {print $3}')" "CMake version"
 assert_equals "${QT_VERSION}" "$(qmake -query QT_VERSION)" "Qt version"
@@ -88,6 +92,7 @@ set -u
 assert_equals "${VFX_PLATFORM}" "${RV_VFX_PLATFORM}" "VFX Platform"
 assert_equals "${CMAKE_VERSION}" "$(cmake --version | awk 'NR==1 {print $3}')" "CMake after rvcmds.sh"
 assert_equals "${QT_VERSION}" "$(qmake -query QT_VERSION)" "Qt after rvcmds.sh"
+assert_equals "$(brew --prefix flex)/bin/flex" "$(command -v flex)" "Flex after rvcmds.sh"
 
 log "Running rvcfg with the validated decoder list."
 set +u
