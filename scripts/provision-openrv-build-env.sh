@@ -11,7 +11,7 @@ require_command sw_vers
 require_command uname
 require_command brew
 require_command curl
-require_command hdiutil
+require_command diskutil
 require_command shasum
 require_command sudo
 require_command xip
@@ -41,7 +41,11 @@ fi
 log "Installing required Homebrew packages."
 run_logged brew install \
   ninja zlib tcl-tk@8 automake python@3.11 yasm meson nasm glew rust ccache libdeflate \
-  readline sqlite xz autoconf libtool pkgconf
+  readline sqlite xz autoconf libtool pkgconf flex
+
+FLEX_HOME="$(brew --prefix flex)"
+require_file "${FLEX_HOME}/bin/flex"
+run_logged "${FLEX_HOME}/bin/flex" --version
 
 PY311="$(brew --prefix python@3.11)/bin/python3.11"
 require_file "${PY311}"
@@ -81,11 +85,15 @@ else
   actual_cmake_sha256="$(shasum -a 256 "${dmg}" | awk '{print $1}')"
   assert_equals "${CMAKE_SHA256}" "${actual_cmake_sha256}" "CMake DMG SHA-256"
   log "Verified CMake DMG SHA-256 before mounting or installing it."
-  mount_point="$(hdiutil attach -nobrowse "${dmg}" | awk '/\/Volumes\// {print substr($0,index($0,"/Volumes/")); exit}')"
-  [[ -n "${mount_point}" ]] || fatal "Could not determine mounted CMake volume."
+  mount_point="$(mktemp -d "${TMPDIR:-/tmp}/openrv-cmake.XXXXXX")"
+  run_logged diskutil image attach --readOnly --mountOptions nobrowse --mountPoint "${mount_point}" "${dmg}"
+  require_dir "${mount_point}/CMake.app"
   run_logged sudo ditto "${mount_point}/CMake.app" "${CMAKE_APP}"
   run_logged sudo chown -R root:wheel "${CMAKE_APP}"
-  run_logged hdiutil detach "${mount_point}"
+  run_logged diskutil eject "${mount_point}"
+  if [[ -d "${mount_point}" ]]; then
+    rmdir "${mount_point}"
+  fi
 fi
 run_logged "${CMAKE_APP}/Contents/bin/cmake" --version
 
@@ -118,7 +126,8 @@ export DEVELOPER_DIR="${XCODE_APP}/Contents/Developer"
 export SDKROOT="${XCODE_APP}/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/${MACOS_SDK}"
 export QT_HOME="\$HOME/Qt/${QT_VERSION}/macos"
 export CMAKE_PREFIX_PATH="\$QT_HOME\${CMAKE_PREFIX_PATH:+:\$CMAKE_PREFIX_PATH}"
-export PATH="${CMAKE_APP}/Contents/bin:\$QT_HOME/bin:\$PATH"
+export FLEX_HOME="${FLEX_HOME}"
+export PATH="${CMAKE_APP}/Contents/bin:\$QT_HOME/bin:\$FLEX_HOME/bin:\$PATH"
 unset CC CXX CPP CXXCPP CFLAGS CXXFLAGS
 ENVEOF
 chmod 0644 "${HOME}/openrv_env.sh"
@@ -131,6 +140,8 @@ assert_equals "${XCODE_BUILD}" "$(xcodebuild -version | awk 'NR==2 {print $3}')"
 sdk_path="$(xcrun --sdk macosx --show-sdk-path)"
 [[ "${sdk_path}" == *"/${MACOS_SDK}" ]] || fatal "Expected SDK ${MACOS_SDK}; got ${sdk_path}."
 
+assert_equals "${FLEX_HOME}/bin/flex" "$(command -v flex)" "Flex executable"
+run_logged flex --version
 run_logged ccache --version
 run_logged ccache --show-stats
 cat <<EOF | tee -a "${CURRENT_LOG}"

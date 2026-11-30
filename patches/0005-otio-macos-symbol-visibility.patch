@@ -1,0 +1,29 @@
+diff --git a/cmake/dependencies/python3.cmake b/cmake/dependencies/python3.cmake
+index 9cfc04b1..ca1506ea 100644
+--- a/cmake/dependencies/python3.cmake
++++ b/cmake/dependencies/python3.cmake
+@@ -469,13 +469,23 @@ ELSE()
+   )
+ ENDIF()
+ 
++# Work around OTIO std::any_cast runtime failures with Xcode 27.2.
++# Default C++ symbol visibility restores OTIO manifest deserialization
++# and timeline serialization/deserialization on macOS.
++SET(_macos_visibility_args "")
++IF(RV_TARGET_DARWIN)
++  SET(_macos_visibility_args
++      " -DCMAKE_CXX_VISIBILITY_PRESET=default -DCMAKE_VISIBILITY_INLINES_HIDDEN=OFF"
++  )
++ENDIF()
++
+ # Build all packages from source except those in RV_PYTHON_WHEEL_SAFE. Packages with native extensions (opentimelineio, numpy, PyOpenGL-accelerate,
+ # cryptography, pydantic, cffi, etc.) will be built from source for proper ABI compatibility.
+ LIST(
+   APPEND
+   _requirements_install_command
+   # Use old and more recent library name convention to ensure the correct library is used in the build.
+-  "CMAKE_ARGS=-DPYTHON_LIBRARY=${_python3_cmake_library} -DPYTHON_INCLUDE_DIR=${_include_dir} -DPYTHON_EXECUTABLE=${_python3_executable} -DPython_INCLUDE_DIR=${_include_dir} -DPython_LIBRARY=${_python3_cmake_library} -DPython_EXECUTABLE=${_python3_executable} -DPython_ROOT_DIR=${_install_dir}"
++  "CMAKE_ARGS=-DPYTHON_LIBRARY=${_python3_cmake_library} -DPYTHON_INCLUDE_DIR=${_include_dir} -DPYTHON_EXECUTABLE=${_python3_executable} -DPython_INCLUDE_DIR=${_include_dir} -DPython_LIBRARY=${_python3_cmake_library} -DPython_EXECUTABLE=${_python3_executable} -DPython_ROOT_DIR=${_install_dir}${_macos_visibility_args}"
+   "${_python3_executable}"
+   -s
+   -E

@@ -58,7 +58,7 @@ actual_tag="$(git -C "${SOURCE_DIR}" describe --tags --exact-match 2>/dev/null |
 assert_equals "${OPENRV_TAG}" "${actual_tag}" "OpenRV checkout"
 
 patches=("${PROJECT_DIR}"/patches/*.patch)
-((${#patches[@]} == 4)) || fatal "Expected exactly four patch files; found ${#patches[@]}."
+((${#patches[@]} == 6)) || fatal "Expected exactly six patch files; found ${#patches[@]}."
 
 PATCH_TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/openrv-patches.XXXXXX")"
 trap 'rm -rf "${PATCH_TMP_DIR}"' EXIT
@@ -71,7 +71,7 @@ render_patch() {
   local name rendered replacement
   name="$(basename "${patch}")"
 
-  if [[ "${name}" != "0003-aja-xcode-16.4-sdk.patch" ]]; then
+  if [[ "${name}" != "0003-aja-macos-sdk.patch" ]]; then
     printf '%s\n' "${patch}"
     return 0
   fi
@@ -99,7 +99,7 @@ for patch in "${patches[@]}"; do
   name="$(basename "${patch}")"
   rendered_patch="$(render_patch "${patch}")"
   log "Checking patch: ${name}"
-  if [[ "${name}" == "0003-aja-xcode-16.4-sdk.patch" ]]; then
+  if [[ "${name}" == "0003-aja-macos-sdk.patch" ]]; then
     log "Rendered ${name} with SDK root: ${configured_sdkroot}"
   fi
 
@@ -138,7 +138,9 @@ expected="$(cat <<'FILES' | sort
 cmake/dependencies/aja.cmake
 cmake/dependencies/build/png.cmake
 cmake/dependencies/oiio.cmake
+cmake/dependencies/python3.cmake
 cmake/macros/rv_create_std_deps_vars.cmake
+src/build/test_python_imports.py
 FILES
 )"
 assert_equals "${expected}" "${modified}" "Modified source files"

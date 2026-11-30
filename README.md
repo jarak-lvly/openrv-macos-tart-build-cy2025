@@ -1,6 +1,6 @@
-# OpenRV CY2025 / 4.0.1 macOS Tart Build Automation
+# OpenRV CY2025 / 4.1.0 macOS Tart Build Automation
 
-This repository documents and automates a validated proof of concept for building OpenRV 4.0.1 / CY2025 inside an Apple Silicon Tart guest running macOS Tahoe. The primary goal is to provide a repeatable macOS build environment and OpenRV build workflow for an administrator who already uses Tart.
+This repository documents and automates a proof of concept for building OpenRV 4.1.0 / CY2025 inside an Apple Silicon Tart guest running macOS Golden Gate.  The primary goal is to provide a repeatable macOS build environment and OpenRV build workflow for an administrator who already uses Tart.
 
 It intentionally does **not** install Tart or manage Tart VM lifecycle. The operator is expected to be familiar with Tart and to know how to pull, clone, run, and connect to a Tart VM. Tart and its Homebrew prerequisite should already be installed on the physical Apple Silicon Mac before using this repository.
 
@@ -14,21 +14,22 @@ The repository also includes `package-openrv.sh`, which preserves the install/re
 
 The physical host should already have Homebrew and Tart installed. This repository does not document their installation or general Tart administration. The validated Cirrus Labs guest also provided Homebrew inside the VM; `provision-openrv-build-env.sh` preflights `brew` and stops if it is not available in the guest.
 
-The validated guest can be created from the Cirrus Labs macOS Tahoe base image:
+The validated guest can be created from the Cirrus Labs macOS Golden Gate base image:
 
 ```bash
-tart pull ghcr.io/cirruslabs/macos-tahoe-base:latest
+tart pull ghcr.io/cirruslabs/macos-golden-gate-base:latest
 ```
 
 Use that image as the clean base for a disposable build VM, then run the scripts in this repository inside the guest. For example, an operator may clone the pulled image to a local working VM before making changes.
 
 The base image uses a 50 GB virtual disk by default. Resize the working VM to 150 GB before provisioning so there is sufficient space for Xcode, Qt, the OpenRV source/dependencies, the build tree, and packaging output. For example:
 
+
 ```bash
 tart set <vm-name> --disk-size 150
 ```
 
-The base image does not need to provide the OpenRV compiler toolchain. The provisioning workflow installs the user-supplied Xcode 16.4 archive as `/Applications/Xcode_16.4.app`, selects it with `xcode-select`, initializes it, and verifies build `16F6` plus the macOS 15.5 SDK. A clean validation run from `macos-tahoe-base:latest` completed provisioning, the OpenRV build, and packaging successfully without relying on the Xcode image.
+The base image does not need to provide the OpenRV compiler toolchain.  The provisioning workflow installs the user-supplied Xcode 27.2 archive as `/Applications/Xcode_27.2.app`, selects it with `xcode-select`, initializes it, and verifies build `27B52` plus the macOS 27.2 SDK.  A clean validation run from `macos-golden-gate-base:latest` completed provisioning, the OpenRV build, and packaging successfully without relying on the Xcode image.
 
 The registry tag `latest` is intentionally the upstream moving tag. It may resolve to a newer macOS base in the future. The exact guest OS and toolchain versions successfully tested for this proof of concept are listed below; the provisioning script warns when the guest macOS version/build differs from the validated values.
 
@@ -37,21 +38,47 @@ The registry tag `latest` is intentionally the upstream moving tag. It may resol
 | Component | Tested value | Notes |
 | --- | --- | --- |
 | Physical host | Apple Silicon iMac | Tart host |
-| Tart | 2.32.1 | Installed on the physical Mac |
-| Tart base image | `ghcr.io/cirruslabs/macos-tahoe-base:latest` | Upstream moving tag validated without a preinstalled Xcode toolchain |
-| Guest macOS | Tahoe 26.4/26.6.1, build 25E246/25G76  | Exact validated guest |
+| Tart | 2.32.1 | Verified on the physical Mac |
+| Tart base image | `ghcr.io/cirruslabs/macos-golden-gate-base:latest` | Upstream moving tag validated without a preinstalled Xcode toolchain |
+| Guest macOS | Golden Gate 27.2, build 26B123 | Tested build guest |
 | Guest architecture | arm64 | Required by the automation |
-| Guest disk | 150 GB Tart virtual disk; 139 GiB APFS filesystem | Base image defaults to 50 GB; resize the working VM before provisioning; provisioning requires at least 40 GiB free |
+| Guest disk | 134 GiB APFS root filesystem; 100 GiB available at preflight | 150 GB virtual disk recommended; provisioning requires at least 40 GiB free |
+| Homebrew (guest) | 7.0.12 | Clean validation preflight |
 | Guest CPU / RAM | 4 vCPUs / 8 GB RAM | Actual validated Tart guest allocation; the automation does not enforce CPU/RAM |
-| Xcode | 16.4, build 16F6 | Installed side-by-side by this repository from the user-supplied XIP and selected for the build |
-| macOS SDK | 15.5 | From Xcode 16.4 |
+| Xcode | 27.2, build 27B52 | Installed side-by-side by this repository from the user-supplied XIP and selected for the build |
+| macOS SDK | 27.2 | From Xcode 27.2 |
 | CMake | 3.31.7 | Installed by the provisioning script |
 | Qt | 6.5.3 | Installed with `aqtinstall` 3.3.0 |
-| OpenRV | v4.0.1 and v4.0.2 | Validated source tag |
-| VFX Reference Platform | CY2025 | Validated build configuration |
+| OpenRV | v4.1.0 (`7b0a08bc`) | Tested source tag |
+| VFX Reference Platform | CY2025 | Tested build configuration |
+| Bundled Python | 3.11.18 | OpenRV dependency build |
+| Homebrew Flex | 2.6.4 | Homebrew executable selected by path; initial troubleshooting used formula revision 2.6.4_2 |
+| Runtime test Mac | Golden Gate 27.2.1 (26B131) | Physical Apple Silicon iMac |
 
 
-### Observed build times
+### Observed clean build times
+
+On the tested Tart guest (4 vCPUs, 8 GB RAM, empty ccache), the successful clean validation run from `macos-golden-gate-base:latest` on November 25, 2026 produced the following wall-clock times:
+
+| Stage | Observed time |
+| --- | ---: |
+| Provision build environment | 4m 03.66s |
+| Build OpenRV | 33m 37.21s |
+| Package OpenRV | 6m 05.68s |
+| **Total script execution time** | **43m 46.55s** |
+
+
+**Provisioning note:** The Xcode 27.2 .xip had already been downloaded before this validation run. The provisioning time therefore excludes the Xcode download. Download time will vary with network performance.
+
+**Build note:** The OpenRV build was performed with an empty ccache (0.0 / 5.0 GiB), so the ~33m 37s measurement represents a cold build rather than a rebuild benefiting from cached compilation.
+
+
+All three scripts completed successfully without manual build interventions. The build-time Python checks reported 14 passed, 0 failed, including the OTIO functional test.
+
+These are observed times from the validated configuration, not performance guarantees. The total excludes VM preparation, Xcode archive transfer, time between scripts, artifact transfer, and runtime testing. Times will vary with host hardware, Tart resource allocation, network performance, and caching.
+
+
+### Historical build times (Tahoe / OpenRV 4.0.1)
 
 On the tested Tart guest (4 vCPUs, 8 GB RAM), the successful clean validation run
 from `macos-tahoe-base:latest` on August 11, 2026 produced the following wall-clock times:
@@ -70,14 +97,15 @@ download. Download time will vary with network performance.
 (`0.0 / 5.0 GiB`), so the ~33m 49s measurement represents a cold build rather
 than a rebuild benefiting from cached compilation.
 
-These are observed times from the validated configuration, not performance
+These are historical observations from the Tahoe configuration, not measurements of the Golden Gate workflow. They are observed times, not performance
 guarantees. Times will vary with host hardware, Tart resource allocation,
 network performance, and caching.
 
 
+
 ### Guest resources
 
-The validated Tart build guest used 4 vCPUs, 8 GB of memory, and a 150 GB virtual disk. Inside macOS, the root APFS filesystem reported a 139 GiB size. These values describe the tested configuration rather than hard minimum requirements. The automation enforces free-disk-space checks because disk exhaustion is a predictable build failure; it does not enforce CPU or RAM values. Use `tart get <vm-name>` on the host to confirm the allocation for a build VM before starting.
+The clean Golden Gate guest used 4 vCPUs and 8 GiB of memory; its root filesystem reported 134 GiB total and 100 GiB available before provisioning. A 150 GB virtual disk is recommended, based on earlier Tahoe validation. These values describe the tested configuration rather than hard minimum requirements. The automation enforces free-disk-space checks because disk exhaustion is a predictable build failure; it does not enforce CPU or RAM values. Use `tart get <vm-name>` on the host to confirm the allocation for a build VM before starting.
 
 The scripts intentionally fix the versions that were important to the validated OpenRV build, such as Xcode, CMake, Qt, OpenRV, and the VFX Platform. Homebrew formulae installed as build prerequisites are not frozen to historical formula revisions; Homebrew may therefore supply newer compatible package revisions when the environment is rebuilt later. This repository is intended to reproduce the validated build procedure, not to provide a bit-for-bit hermetic build environment.
 
@@ -87,20 +115,20 @@ Run the automation from an administrator account inside the Tart guest. Provisio
 
 The provisioning preflight also requires the macOS `xip` utility because the supplied Xcode archive is expanded with `xip --expand`.
 
-## Manual prerequisite: Xcode 16.4
+## Manual prerequisite: Xcode 27.2
 
-Download `Xcode_16.4.xip` from the Apple Developer portal. Apple authentication and download are not automated.
+Download `Xcode_27.2.xip` from the Apple Developer portal. Apple authentication and download are not automated.
 
 Copy the file into the guest as:
 
 ```bash
-~/Downloads/Xcode_16.4.xip
+~/Downloads/Xcode_27.2.xip
 ```
 
 For example, from the physical Mac:
 
 ```bash
-scp ~/Downloads/Xcode_16.4.xip admin@<tart-vm-ip>:~/Downloads/
+scp ~/Downloads/Xcode_27.2.xip admin@<tart-vm-ip>:~/Downloads/
 ```
 
 ## Repository contents
@@ -113,11 +141,13 @@ openrv-macos-tart-build-cy2025/
 ├── LICENSE                          MIT license for this repository
 ├── logs/                            Automation logs
 ├── output/                          Copies of final artifacts
-├── patches/                         Four validated OpenRV source patches
+├── patches/                         Six OpenRV source patches
 │   ├── 0001-dependency-rpath-defaults.patch
 │   ├── 0002-libpng-rpath.patch
-│   ├── 0003-aja-xcode-16.4-sdk.patch
-│   └── 0004-disable-oiio-heif-jxl.patch
+│   ├── 0003-aja-macos-sdk.patch
+│   ├── 0004-disable-oiio-heif-jxl.patch
+│   ├── 0005-otio-macos-symbol-visibility.patch
+│   └── 0006-otio-functional-validation.patch
 ├── README.md
 └── scripts/
     ├── apply-openrv-patches.sh
@@ -139,13 +169,13 @@ Run inside the Tart guest:
 The script:
 
 - validates the guest architecture and reports macOS version differences;
-- installs the required Homebrew packages;
+- installs the required Homebrew packages, including Flex;
 - installs `aqtinstall` with Homebrew Python 3.11;
 - installs Qt 6.5.3 and only the documented modules;
-- downloads CMake 3.31.7, verifies its configured SHA-256 checksum, and only then mounts/installs it under `/Applications/CMake.app`;
-- expands and installs the supplied Xcode 16.4 archive;
-- selects and initializes Xcode 16.4;
-- creates `~/openrv_env.sh`; and
+- downloads CMake 3.31.7, verifies its configured SHA-256 checksum, and only then attaches it read-only with `diskutil image attach` at a temporary mount point, installs it under `/Applications/CMake.app`, and ejects it with `diskutil eject`;
+- expands and installs the supplied Xcode 27.2 archive;
+- selects and initializes Xcode 27.2;
+- creates `~/openrv_env.sh`, prioritizing Homebrew Flex over Apple Flex; and
 - verifies the resulting toolchain.
 
 Provisioning intentionally modifies the disposable Tart guest: it installs Homebrew formulae, writes CMake and Xcode under `/Applications`, changes the guest's system-wide selected Xcode with `xcode-select`, accepts/initializes that Xcode installation, and writes `~/openrv_env.sh`. These changes are expected inside the dedicated build VM and are one reason a disposable Tart clone is recommended. The script validates sudo access near startup so privilege problems fail before lengthy downloads or build work begin.
@@ -165,7 +195,7 @@ Cirrus Labs Tart guest
         v
 ./scripts/provision-openrv-build-env.sh
         |
-        |  Xcode 16.4
+        |  Xcode 27.2
         |  CMake 3.31.7
         |  Qt 6.5.3
         |  build dependencies
@@ -179,23 +209,23 @@ Provisioned build environment
 ./scripts/build-openrv.sh       Manual OpenRV workflow
         |                       (collapsed below)
         v
-OpenRV 4.0.1 / CY2025
+OpenRV 4.1.0 / CY2025
 staged application
         |
         v
 ./scripts/package-openrv.sh
         |
         v
-output/OpenRV-4.0.1-macos-arm64.zip
+output/OpenRV-4.1.0-macos-arm64.zip
 ```
 
-The automated path is the validated workflow for this proof of concept. The manual
+The automated path is the intended reproducible workflow for this proof of concept. The manual
 workflow remains available for troubleshooting, experimentation, or changing
 OpenRV configuration.
 
 ## 2. Build OpenRV
 
-At this point, the validated build environment is ready.
+After successful provisioning, the configured build environment is ready.
 
 Choose one of the following workflows.
 
@@ -211,11 +241,12 @@ Provisioning creates `~/openrv_env.sh`. For the validated configuration, the
 generated file is:
 
 ```bash
-export DEVELOPER_DIR="/Applications/Xcode_16.4.app/Contents/Developer"
-export SDKROOT="/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk"
+export DEVELOPER_DIR="/Applications/Xcode_27.2.app/Contents/Developer"
+export SDKROOT="/Applications/Xcode_27.2.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk"
 export QT_HOME="$HOME/Qt/6.5.3/macos"
 export CMAKE_PREFIX_PATH="$QT_HOME${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
-export PATH="/Applications/CMake.app/Contents/bin:$QT_HOME/bin:$PATH"
+export FLEX_HOME="/opt/homebrew/opt/flex"
+export PATH="/Applications/CMake.app/Contents/bin:$QT_HOME/bin:$FLEX_HOME/bin:$PATH"
 unset CC CXX CPP CXXCPP CFLAGS CXXFLAGS
 ```
 
@@ -226,15 +257,16 @@ bash
 source ~/openrv_env.sh
 
 cd ~
-git clone --recursive \
+git clone --recursive --branch v4.1.0 \
   https://github.com/AcademySoftwareFoundation/OpenRV.git
 
 cd OpenRV
 
-# Apply the four validated source patches before configuration.
+# Apply the six source patches before configuration.
 /path/to/openrv-macos-tart-build-cy2025/scripts/apply-openrv-patches.sh \
   --source "$HOME/OpenRV"
 
+export RV_VFX_PLATFORM=CY2025
 source rvcmds.sh
 
 # Select CY2025 when prompted by rvcmds.sh, then use the validated rvcfg options.
@@ -262,7 +294,7 @@ the exact validated configuration.
 
 </details>
 
-### Option B — Reproduce the validated OpenRV 4.0.1 / CY2025 build
+### Option B — Build OpenRV 4.1.0 / CY2025
 
 ```bash
 ./scripts/build-openrv.sh
@@ -270,12 +302,13 @@ the exact validated configuration.
 
 This optional script:
 
-- clones the exact `v4.0.1` tag;
+- clones the exact `v4.1.0` tag;
 - initializes submodules;
-- applies the four validated patches idempotently;
+- applies the six patches idempotently;
 - sets `RV_VFX_PLATFORM=CY2025` before sourcing `rvcmds.sh`;
 - runs `rvcfg` with the validated decoder list;
-- runs `rvbootstrap`; and
+- checks Homebrew Flex selection before and after `rvcmds.sh`;
+- runs `rvbootstrap`, including OTIO functional validation during Python dependency installation; and
 - verifies the staged arm64 executable and its runtime paths.
 
 It does not run `rvbuild` after `rvbootstrap`, because `rvbootstrap` already invokes the build.
@@ -314,9 +347,9 @@ FFMPEG_DECODERS="prores;hevc;aac;aac_at;aac_fixed;aac_latm;dnxhd"
 rvcfg -DRV_FFMPEG_NON_FREE_DECODERS_TO_ENABLE="${FFMPEG_DECODERS}"
 ```
 
-This makes `config/versions.env` the first place to look when intentionally changing build inputs such as the VFX Platform year, Xcode/SDK location, CMake download, or decoder list. `CMAKE_SHA256` must be updated together with `CMAKE_URL`/`CMAKE_DMG` when intentionally changing the CMake installer. The provisioning script verifies the downloaded DMG before `hdiutil attach` or any `sudo` installation step.
+This makes `config/versions.env` the first place to look when intentionally changing build inputs such as the VFX Platform year, Xcode/SDK location, CMake download, or decoder list. `CMAKE_SHA256` must be updated together with `CMAKE_URL`/`CMAKE_DMG` when intentionally changing the CMake installer. The provisioning script verifies the downloaded DMG before `diskutil image attach` or any `sudo` installation step.
 
-Changes from the documented OpenRV 4.0.1 / CY2025 values create a different build configuration and should be validated separately.
+Changes from the documented OpenRV 4.1.0 / CY2025 values create a different build configuration and should be validated separately.
 
 For more extensive `rvcfg` customization, use `--prepare-source` or `--configure-only` as a stopping point and continue manually with the environment and OpenRV source tree prepared by the automation.
 
@@ -328,7 +361,7 @@ If OpenRV requirements change, update this list instead of hard-coding additiona
 
 ## Validated OpenRV source patches
 
-The automated and manual CY2025 / OpenRV 4.0.1 workflows use four source patches from this repository. These patches preserve the fixes validated during the macOS Tahoe / Tart build work rather than requiring the same source edits to be repeated by hand.
+The automated and manual CY2025 / OpenRV 4.1.0 workflows use six source patches from this repository. These patches preserve the earlier Tahoe fixes and the new Golden Gate OTIO workaround and regression test. All six were applied successfully in the clean automated build.
 
 ### `0001-dependency-rpath-defaults.patch`
 
@@ -340,17 +373,32 @@ Adjusts libpng's macOS RPATH handling. This is part of the validated fix for the
 
 The packaging script still verifies and repairs staged libpng install names and consumers before `rvinst`; the source patch and packaging checks are intentionally complementary.
 
-### `0003-aja-xcode-16.4-sdk.patch`
+### `0003-aja-macos-sdk.patch`
 
 Ensures the AJA dependency is built using the SDK selected by the repository configuration. The patch file contains the `@OPENRV_MACOS_SDKROOT@` template token rather than a literal Xcode path. `apply-openrv-patches.sh` renders that token from `XCODE_APP` and `MACOS_SDK` in `config/versions.env` before checking or applying the patch.
 
-For the validated configuration this resolves to Xcode 16.4's macOS 15.5 SDK. If those two settings are intentionally changed later, the AJA patch follows the same configured SDK path instead of silently retaining the old Xcode 16.4 path.
+For the validated configuration this resolves to Xcode 27.2's macOS 27.2 SDK. If those two settings are intentionally changed later, the AJA patch follows the same configured SDK path instead of silently retaining a hardcoded SDK path.
 
 ### `0004-disable-oiio-heif-jxl.patch`
 
 Builds OpenImageIO with HEIF and JPEG XL support disabled. During validation, those optional features introduced unwanted Homebrew dependency chains into the installed application.
 
 `package-openrv.sh` treats this as a hard requirement: it verifies that `USE_HEIF` and `USE_JXL` are both `OFF` and fails rather than packaging an application built with those dependencies enabled.
+
+### `0005-otio-macos-symbol-visibility.patch`
+
+Works around `RuntimeError: bad any cast` during OpenTimelineIO manifest deserialization with the Xcode 27.2 toolchain. On macOS, appends the following options to the shared Python requirements `CMAKE_ARGS`:
+
+```text
+-DCMAKE_CXX_VISIBILITY_PRESET=default
+-DCMAKE_VISIBILITY_INLINES_HIDDEN=OFF
+```
+
+Both options were tested together. The same OTIO source commit (`a302089695a27ca72de6f55e0826400a8b7a61ba`) failed in an independent baseline build and passed with these options. The corrected package passed adapter enumeration, timeline serialization/deserialization and ordinary media loading in OpenRV on a physical iMac. The exact underlying libc++ mechanism and whether both options are necessary have not been established. The options are available to all CMake-based Python requirements on macOS; the clean automated build and subsequent packaged runtime tests passed with this configuration.
+
+### `0006-otio-functional-validation.patch`
+
+Extends OpenRV's existing build-time Python import checks to load the OTIO adapter manifest, require the `otio`, `otiod` and `otioz` adapters, and round-trip a test timeline while checking its name, clip name and duration. The test runs on all platforms. The original broken package returned exit status 1; the corrected package returned 0. The clean automated build also reported 14 passed, 0 failed, including OTIO functional validation.
 
 <details>
 <summary><strong>Applying or checking the patches manually</strong></summary>
@@ -377,7 +425,7 @@ To inspect patch status without modifying the OpenRV source tree:
 ./scripts/apply-openrv-patches.sh --dry-run --source "$HOME/OpenRV"
 ```
 
-If the check reports `NEEDS APPLY`, rerun the command without `--check` or `--dry-run` to apply the missing patches.
+If the check reports `[MISSING]`, rerun the command without `--check` or `--dry-run` to apply the missing patches.
 
 The automated `build-openrv.sh` workflow performs the patch step automatically. The commands above are primarily useful when following the manual build workflow or when validating an existing OpenRV checkout.
 
@@ -417,14 +465,16 @@ The packaging script performs the validated post-build sequence:
 
 Final files are written under the OpenRV checkout's `_install` directory and copied to this repository's `output/` directory.
 
-In the clean `macos-tahoe-base:latest` validation run, the optimized packaging stage completed in approximately 5 minutes 49 seconds on the Tart build VM.
+Clean Golden Gate packaging completed in 6m 05.68s, including ZIP integrity verification.
+
+The generated `OpenRV.app` is **ad-hoc signed only**. The packaging step verifies that the bundle is internally consistent after its Mach-O changes; it does not Developer ID sign or notarize the application for general macOS distribution. Gatekeeper behavior on another Mac should therefore not be interpreted as equivalent to testing a notarized production application.
 
 <details>
 <summary><strong>Using the packaging script with manual builds</strong></summary>
 
 ## Using the packaging script with manual builds
 
-The packaging script can be used after a manual build of the same validated OpenRV v4.0.1 / CY2025 source/configuration. It is not intended as a generic packager for arbitrary OpenRV versions or VFX Platform years.
+The packaging script can be used after a manual build of the same validated OpenRV v4.1.0 / CY2025 source/configuration. It is not intended as a generic packager for arbitrary OpenRV versions or VFX Platform years.
 
 ```bash
 ./scripts/provision-openrv-build-env.sh
@@ -432,6 +482,7 @@ The packaging script can be used after a manual build of the same validated Open
 bash
 source ~/openrv_env.sh
 cd ~/OpenRV
+export RV_VFX_PLATFORM=CY2025
 source rvcmds.sh
 
 # Select CY2025 when prompted by rvcmds.sh, then use the validated rvcfg options.
@@ -454,6 +505,7 @@ Each top-level script writes a separate log under `logs/`:
 ```
 logs/provision.log
 logs/build-openrv.log
+logs/apply-openrv-patches.log
 logs/package-openrv.log
 ```
 
@@ -461,9 +513,30 @@ The scripts use strict Bash error handling and report the failing stage, line, c
 
 ## Clean validation Mac
 
-The generated ZIP should still be tested on a separate Apple Silicon Mac without Homebrew. Extract it with `ditto`, verify the signature, and launch the executable from Terminal so loader errors are visible.
+For future builds, test the generated ZIP on a separate Apple Silicon Mac, ideally without Homebrew. Extract it with `ditto`, verify the signature, and launch the executable from Terminal so loader errors are visible.
 
-The generated `OpenRV.app` is **ad-hoc signed only**. The packaging step verifies that the bundle is internally consistent after its Mach-O changes; it does not Developer ID sign or notarize the application for general macOS distribution. Gatekeeper behavior on another Mac should therefore not be interpreted as equivalent to testing a notarized production application.
+### Physical iMac validation results
+
+The unmodified clean-build ZIP was tested on the physical Apple Silicon iMac running Golden Gate 27.2.1 (26B131). Ordinary media tests completed November 25, 2026; the additional OTIO integration test completed November 30, 2026.
+
+| Check | Result |
+| --- | --- |
+| ZIP integrity and SHA-256 verification | Passed |
+| `codesign --verify --deep --strict` | Passed |
+| OpenRV 4.1.0 launch (`7b0a08bc`) | Passed |
+| ProRes and DNxHD MOV playback | Passed |
+| EXR sequence and PNG loading | Passed |
+| OCIO color management | Passed |
+| Packaged OTIO 0.19.0.dev1 import and adapter discovery | Passed |
+| Packaged OTIO timeline creation and read-back | Passed |
+| GUI OTIO import, external media resolution and playback across a hard cut | Passed |
+
+The packaged OTIO adapter names were `otio_json`, `otioz` and `otiod`; the build-time check reported `otio`, `otiod` and `otioz`. No `RuntimeError: bad any cast` was observed in these runtime tests.
+
+### OTIO GUI regression test
+
+Use a simple `.otio` timeline with two consecutive clips on a single video track, referencing local media. The test used DNxHD and H.264 MOV files with two-second source ranges at 24 fps and no transition. Generate and read back the timeline using the Python interpreter bundled at `OpenRV.app/Contents/MacOS/python3.11`.
+
 
 ## Troubleshooting
 
@@ -472,19 +545,28 @@ The automation is designed to stop rather than continue past an unexpected build
 Common failure points to check first:
 
 - **`brew` or another base command is missing:** confirm that you started from the expected Tart/Cirrus Labs environment and that Homebrew/Tart prerequisites were prepared as described above.
-- **Base VM disk is still 50 GB:** resize the working VM to 150 GB before provisioning; the Cirrus Labs Tahoe base image defaults to a 50 GB virtual disk.
+- **Base VM disk is still 50 GB:** resize the working VM to 150 GB before provisioning; earlier Cirrus Labs base images defaulted to a 50 GB virtual disk.
 - **`sudo -v` fails:** use an administrator account inside the guest. Provisioning intentionally stops before installing anything that requires elevated privileges.
-- **`xip` is missing:** the guest is missing the macOS archive utility required to expand `Xcode_16.4.xip`; provisioning preflights this command before doing build-environment work.
+- **`xip` is missing:** the guest is missing the macOS archive utility required to expand `Xcode_27.2.xip`; provisioning preflights this command before doing build-environment work.
 - **CMake checksum failure:** do not bypass the check. Confirm that `CMAKE_URL`, `CMAKE_DMG`, and `CMAKE_SHA256` in `config/versions.env` describe the same intended CMake release and that the downloaded file is complete.
 - **Guest macOS version/build warning:** `latest` may have advanced. Compare the detected guest with the tested-configuration table before deciding whether to continue validation on the newer image.
-- **Xcode archive failure:** confirm `~/Downloads/Xcode_16.4.xip` exists and is the expected Apple Xcode 16.4 archive.
+- **Xcode archive failure:** confirm `~/Downloads/Xcode_27.2.xip` exists and is the expected Apple Xcode 27.2 archive.
 - **Insufficient disk space:** provisioning requires at least 40 GiB free before dependency installation and the OpenRV build.
 - **Qt/`aqtinstall` download failure:** rerun after confirming network access; the provisioning script will reuse a valid existing Qt 6.5.3 installation.
-- **Patch conflict:** run `apply-openrv-patches.sh --check --source <checkout>` and inspect whether the checkout differs from the expected OpenRV v4.0.1 source. The helper intentionally refuses ambiguous patch states.
+- **Patch conflict:** run `apply-openrv-patches.sh --check --source <checkout>` and inspect whether the checkout differs from the expected OpenRV v4.1.0 source. The helper intentionally refuses ambiguous patch states.
 - **CMake cache validation failure:** verify that the intended VFX Platform, Qt path, and `rvcfg` options were used. `build-openrv.sh --configure-only` is useful for stopping at this point.
 - **Packaging reports Homebrew/build-tree paths:** treat this as a relocation failure rather than bypassing the check. Inspect `logs/package-openrv.log` for the exact Mach-O consumer.
 - **`codesign` or clean-Mac launch failure:** remember that the package is ad-hoc signed, not notarized. First distinguish a loader/dependency problem from Gatekeeper policy by launching from Terminal and reviewing the reported error.
 
+
+### Golden Gate build notes
+
+- **Flex:** Apple's `/usr/bin/flex` and Homebrew Flex both report 2.6.4, but Apple Flex generated incompatible `size_t`/`ssize_t` lexer signatures for Gto and MuLang. Use Homebrew Flex via `~/openrv_env.sh`; verify `command -v flex` before configuration. If recovering an existing failed build, stale generated `FlexLexer.cpp` files may need to be regenerated after correcting the executable selection.
+- **OTIO:** The upstream requirements currently reference the `fix-windows-debug-crash` branch of the Autodesk developer fork, rather than the nominal 0.18.1 version in `CYCOMMON.cmake`. The tested commit is recorded in patch 0005 above; the branch remains a moving dependency. A successful import alone is insufficient, which is why patch 0006 adds functional checks.
+- **libpng:** CMake's generated install script may report `no LC_RPATH load command` when attempting to remove the ZLIB build-directory RPATH that is already absent. Keep patch 0002. The tested packaged libpng and ZLIB use `@rpath` install names, and PNG loading succeeded on the physical iMac. Investigate if installation actually fails or packaging checks report unresolved paths.
+- **Disk images:** Golden Gate deprecates `hdiutil attach -nobrowse` and `hdiutil detach`. The replacement `diskutil image attach` / `diskutil eject` commands passed both independent testing and clean automated provisioning with the configured CMake DMG. Older macOS releases may need a compatibility fallback.
+- **Tcl/Tk:** Homebrew warns that `tcl-tk@8` is deprecated and scheduled for disabling on January 1, 2028. Retained for this configuration; future migration requires separate testing.
+- **Runtime warnings:** Hardware decoder initialization and unrecognized audio channel warnings were observed; these are separate from the OTIO exception. Hardware decoding has not been validated.
 
 ## Why no binaries
 
@@ -505,7 +587,7 @@ software owned by other projects.
 
 ## Limitations
 
-- GUI validation must still be performed on macOS with graphics.
+- GUI validation passed on the physical iMac using the unmodified clean-build ZIP. OTIO coverage is limited to a single video track with two consecutive clips and a hard cut; transitions, multiple tracks and effects have not been tested. Hardware decoding has not been validated. Repeat GUI validation on other target systems as needed.
 - The generated application is ad-hoc signed; it is not Developer ID signed or Apple-notarized.
 - This is not an officially supported OpenRV build environment.
 - Some dependencies may change over time as OpenRV evolves.
@@ -520,7 +602,7 @@ software owned by other projects.
 
 - https://aswf-openrv.readthedocs.io/en/latest/build_system/config_common_build.html
 
-- https://developer.apple.com/download/all/?q=xcode%2016.4 (sign in with your Apple ID)
+- https://developer.apple.com/download/all/?q=xcode%2027.2 (sign in with your Apple ID)
 
 
 ## License
